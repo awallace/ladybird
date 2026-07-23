@@ -5,6 +5,7 @@
  * SPDX-License-Identifier: BSD-2-Clause
  */
 
+#include <AK/QuickSort.h>
 #include <AK/Utf16String.h>
 #include <LibJS/Console.h>
 #include <LibJS/Runtime/Array.h>
@@ -57,7 +58,7 @@ WebIDL::ExceptionOr<ImportMap> parse_import_map_string(JS::Realm& realm, Utf16Vi
     }
 
     // 5. Let sortedAndNormalizedScopes be an empty ordered map.
-    HashMap<URL::URL, ModuleSpecifierMap> sorted_and_normalized_scopes;
+    ScopeMap sorted_and_normalized_scopes;
 
     // 6. If parsed["scopes"] exists, then:
     if (TRY(parsed_object.has_property("scopes"_utf16_fly_string))) {
@@ -131,6 +132,44 @@ Optional<Utf16String> normalize_specifier_key(JS::Realm& realm, Utf16View specif
     return Utf16String::from_utf16(specifier_key);
 }
 
+static ModuleSpecifierMap sort_module_specifier_map(ModuleSpecifierMap const& map)
+{
+    auto keys = map.keys();
+    quick_sort(keys, [](auto const& left, auto const& right) {
+        return right.utf16_view().is_code_unit_less_than(left.utf16_view());
+    });
+
+    ModuleSpecifierMap sorted_map;
+    sorted_map.ensure_capacity(map.size());
+    for (auto const& key : keys) {
+        auto entry = map.find(key);
+        VERIFY(entry != map.end());
+        sorted_map.set(key, entry->value);
+    }
+
+    return sorted_map;
+}
+
+static ScopeMap sort_scope_map(ScopeMap const& map)
+{
+    auto keys = map.keys();
+    quick_sort(keys, [](auto const& left, auto const& right) {
+        auto left_serialized = utf16_string_from_url_ascii(left.serialize());
+        auto right_serialized = utf16_string_from_url_ascii(right.serialize());
+        return right_serialized.utf16_view().is_code_unit_less_than(left_serialized.utf16_view());
+    });
+
+    ScopeMap sorted_map;
+    sorted_map.ensure_capacity(map.size());
+    for (auto const& key : keys) {
+        auto entry = map.find(key);
+        VERIFY(entry != map.end());
+        sorted_map.set(key, entry->value);
+    }
+
+    return sorted_map;
+}
+
 // https://html.spec.whatwg.org/multipage/webappapis.html#sorting-and-normalizing-a-module-specifier-map
 WebIDL::ExceptionOr<ModuleSpecifierMap> sort_and_normalise_module_specifier_map(JS::Realm& realm, JS::Object& original_map, URL::URL base_url)
 {
@@ -200,14 +239,14 @@ WebIDL::ExceptionOr<ModuleSpecifierMap> sort_and_normalise_module_specifier_map(
     }
 
     // 3. Return the result of sorting in descending order normalized, with an entry a being less than an entry b if a's key is code unit less than b's key.
-    return normalized;
+    return sort_module_specifier_map(normalized);
 }
 
 // https://html.spec.whatwg.org/multipage/webappapis.html#sorting-and-normalizing-scopes
-WebIDL::ExceptionOr<HashMap<URL::URL, ModuleSpecifierMap>> sort_and_normalise_scopes(JS::Realm& realm, JS::Object& original_map, URL::URL base_url)
+WebIDL::ExceptionOr<ScopeMap> sort_and_normalise_scopes(JS::Realm& realm, JS::Object& original_map, URL::URL base_url)
 {
     // 1. Let normalized be an empty ordered map.
-    HashMap<URL::URL, ModuleSpecifierMap> normalized;
+    ScopeMap normalized;
 
     // 2. For each scopePrefix → potentialSpecifierMap of originalMap:
     Vector<JS::PropertyKey> scope_prefixes;
@@ -241,7 +280,7 @@ WebIDL::ExceptionOr<HashMap<URL::URL, ModuleSpecifierMap>> sort_and_normalise_sc
     }
 
     // 3. Return the result of sorting in descending order normalized, with an entry a being less than an entry b if a's key is code unit less than b's key.
-    return normalized;
+    return sort_scope_map(normalized);
 }
 
 // https://html.spec.whatwg.org/multipage/webappapis.html#normalizing-a-module-integrity-map
@@ -316,7 +355,7 @@ static ModuleSpecifierMap merge_module_specifier_maps(JS::Realm& realm, ModuleSp
     }
 
     // 3. Return mergedMap.
-    return merged_map;
+    return sort_module_specifier_map(merged_map);
 }
 
 // https://html.spec.whatwg.org/multipage/webappapis.html#merge-existing-and-new-import-maps
@@ -382,6 +421,8 @@ void merge_existing_and_new_import_maps(Window& global, ImportMap& new_import_ma
             old_import_map.scopes().set(scope_prefix, scope_imports);
         }
     }
+
+    old_import_map.set_scopes(sort_scope_map(old_import_map.scopes()));
 
     // 5. For each url → integrity of newImportMap's integrity:
     for (auto const& [url, integrity] : new_import_map.integrity()) {

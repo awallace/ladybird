@@ -14,7 +14,8 @@
 
 namespace Web::HTML {
 
-using ModuleSpecifierMap = HashMap<Utf16String, Optional<URL::URL>>;
+using ModuleSpecifierMap = OrderedHashMap<Utf16String, Optional<URL::URL>>;
+using ScopeMap = OrderedHashMap<URL::URL, ModuleSpecifierMap>;
 using ModuleIntegrityMap = HashMap<URL::URL, Utf16String>;
 
 // https://html.spec.whatwg.org/multipage/webappapis.html#import-map
@@ -26,9 +27,9 @@ public:
     ModuleSpecifierMap& imports() { return m_imports; }
     void set_imports(ModuleSpecifierMap const& imports) { m_imports = imports; }
 
-    HashMap<URL::URL, ModuleSpecifierMap> const& scopes() const { return m_scopes; }
-    HashMap<URL::URL, ModuleSpecifierMap>& scopes() { return m_scopes; }
-    void set_scopes(HashMap<URL::URL, ModuleSpecifierMap> const& scopes) { m_scopes = scopes; }
+    ScopeMap const& scopes() const { return m_scopes; }
+    ScopeMap& scopes() { return m_scopes; }
+    void set_scopes(ScopeMap const& scopes) { m_scopes = scopes; }
 
     ModuleIntegrityMap const& integrity() const { return m_integrity; }
     ModuleIntegrityMap integrity() { return m_integrity; }
@@ -36,14 +37,14 @@ public:
 
 private:
     ModuleSpecifierMap m_imports;
-    HashMap<URL::URL, ModuleSpecifierMap> m_scopes;
+    ScopeMap m_scopes;
     ModuleIntegrityMap m_integrity;
 };
 
 WebIDL::ExceptionOr<ImportMap> parse_import_map_string(JS::Realm& realm, Utf16View input, URL::URL base_url);
 Optional<Utf16String> normalize_specifier_key(JS::Realm& realm, Utf16View specifier_key, URL::URL base_url);
 WebIDL::ExceptionOr<ModuleSpecifierMap> sort_and_normalise_module_specifier_map(JS::Realm& realm, JS::Object& original_map, URL::URL base_url);
-WebIDL::ExceptionOr<HashMap<URL::URL, ModuleSpecifierMap>> sort_and_normalise_scopes(JS::Realm& realm, JS::Object& original_map, URL::URL base_url);
+WebIDL::ExceptionOr<ScopeMap> sort_and_normalise_scopes(JS::Realm& realm, JS::Object& original_map, URL::URL base_url);
 WebIDL::ExceptionOr<ModuleIntegrityMap> normalize_module_integrity_map(JS::Realm& realm, JS::Object& original_map, URL::URL base_url);
 void merge_existing_and_new_import_maps(Window&, ImportMap&);
 

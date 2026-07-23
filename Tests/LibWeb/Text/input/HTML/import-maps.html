@@ -3,7 +3,17 @@
 <script type="importmap">
     {
         "imports": {
-            "application": "./import-maps-1.js"
+            "application": "./import-maps-1.js",
+            "foo/": "/foo/",
+            "foo/bar": "/static/Text/input/HTML/import-maps-exact.js"
+        },
+        "scopes": {
+            "/static/Text/input/": {
+                "scoped": "/does-not-exist.js"
+            },
+            "/static/Text/input/HTML/": {
+                "scoped": "/static/Text/input/HTML/import-maps-exact.js?scoped"
+            }
         }
     }
 </script>
@@ -13,3 +23,5 @@
         Application.main();
     });
 </script>
+<script type="module">import 'foo/bar'</script>
+<script type="module">import 'scoped'</script>
